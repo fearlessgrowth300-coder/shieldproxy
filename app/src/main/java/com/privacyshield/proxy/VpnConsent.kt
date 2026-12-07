@@ -59,6 +59,17 @@ object VpnConsent {
         )
     }
 
+    /**
+     * Forget that the engine was wanted, without sending the service a stop (the caller is the
+     * service, already stopping). Called from onRevoke so the guard's ensureEngine() watchdog stops
+     * reviving the VPN after the user turns it off or switches on another VPN — otherwise the tunnel
+     * reconnects within the heartbeat interval and steals the single VPN slot back.
+     */
+    fun clearWanted(ctx: Context) {
+        runCatching { File(ctx.filesDir, WANTED).delete() }
+        clearNeeded(ctx)
+    }
+
     /** Called when establish() cannot run because this package is not prepared. */
     fun noteNeeded(ctx: Context) {
         runCatching { File(ctx.filesDir, NEEDED).writeText(MESSAGE) }

@@ -100,8 +100,14 @@ class ShieldVpnService : VpnService() {
             }
             return START_NOT_STICKY
         }
-        // ACTION_START, or a START_STICKY restart after the process was killed
-        // (intent == null) — in that case revive from the persisted active profile.
+        // A START_STICKY restart after the process was killed arrives with a null intent. Only
+        // revive then if the user still wants the engine; otherwise a restart after the user turned
+        // the VPN off (or switched to another VPN) would bring ShieldProxy back and grab the slot.
+        if (intent == null && !VpnConsent.isWanted(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // ACTION_START, or a wanted START_STICKY restart — revive from the persisted active profile.
         wantRunning = true
         tunnel.post {
             try {
@@ -365,8 +371,11 @@ class ShieldVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        // User revoked VPN consent (or another VPN took over) — stop for real.
+        // User revoked VPN consent (or another VPN took over) — stop for real, and forget that the
+        // engine was wanted so the guard's ensureEngine() watchdog does not revive it 60s later and
+        // steal the single VPN slot back from the user's own VPN.
         wantRunning = false
+        VpnConsent.clearWanted(this)
         tunnel.post { stopTunnel() }
         super.onRevoke()
     }
